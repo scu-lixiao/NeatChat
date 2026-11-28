@@ -24,6 +24,7 @@ import {
 } from "@/app/store";
 import { collectModelsWithDefaultModel } from "@/app/utils/model";
 import { getPromptCacheKey } from "@/app/utils/prompt-cache";
+import { hash } from "@/app/utils/hmac";
 import {
   preProcessImageContent,
   uploadImage,
@@ -1258,7 +1259,7 @@ export class ChatGPTApi implements LLMApi {
       lowerModel.startsWith("gpt-5.4") ||
       lowerModel.startsWith("gpt-5.5") ||
       lowerModel.startsWith("gpt-5.6") ||
-      lowerModel.startsWith("gpt-6-");
+      /^gpt-6(?:\.\d+)?-/.test(lowerModel);
     const isModernOpenAIImageModel = OPENAI_IMAGE_MODELS.some(
       (model) => model === lowerModel,
     );
@@ -1584,7 +1585,8 @@ export class ChatGPTApi implements LLMApi {
     const shouldUseIncrementalInput =
       !!options.previousOpenAIResponseId && latestUserMessageIndex >= 0;
 
-    const isGpt6ReasoningModel = options.config.model.startsWith("gpt-6-");
+    // gpt-6-*, gpt-6.1-*, gpt-6.2-*
+    const isGpt6ReasoningModel = /^gpt-6(?:\.\d+)?-/.test(options.config.model);
 
     // 判断是否为 GPT-5.4/5.5/5.6 或 GPT-6 推理模型
     const isGPT5ReasoningModel =
@@ -1595,11 +1597,22 @@ export class ChatGPTApi implements LLMApi {
     const isGPT5Pro =
       options.config.model === "gpt-5.4-pro" ||
       options.config.model === "gpt-5.5-pro";
-    const isGpt6Astra = options.config.model === "gpt-6-astra";
+    // GPT-6 Astra 与 GPT-6.2 Astra / Sol 的 API 拒绝 reasoning.effort = "none"
+    const rejectsNoneReasoningEffort =
+      options.config.model === "gpt-6-astra" ||
+      options.config.model === "gpt-6.2-astra" ||
+      options.config.model === "gpt-6.2-sol";
 
-    // 提取 system message 作为 instructions
+    // GPT-6.2 起，顶层 instructions 会被追加到 input 之后，且不随
+    // previous_response_id 带入下一轮，相当于每轮都改动了对话前缀，推理内容会被丢弃。
+    // 这些模型改为把 system message 作为 developer 消息放在 input 里。
+    const usesDeveloperSystemMessages = /^gpt-6\.(?:[2-9]|[1-9]\d+)-/.test(
+      options.config.model,
+    );
+
     let instructions: string | undefined;
     const inputMessages: ResponsesInputItem[] = [];
+    const systemTexts: string[] = [];
     let latestUserInputImageCount = 0;
 
     for (const [index, v] of options.messages.entries()) {
@@ -1610,9 +1623,14 @@ export class ChatGPTApi implements LLMApi {
         normalizeResponsesInputContent(rawContent);
 
       if (v.role === "system") {
-        // 将 system message 提取为 instructions
-        instructions =
+        const systemText =
           typeof content === "string" ? content : JSON.stringify(content);
+
+        systemTexts.push(systemText);
+        // 完整发送时保留 system message 在对话中的原有位置
+        if (usesDeveloperSystemMessages && !shouldUseIncrementalInput) {
+          inputMessages.push({ role: "developer", content: systemText });
+        }
       } else {
         if (shouldUseIncrementalInput && index !== latestUserMessageIndex) {
           continue;
@@ -1629,6 +1647,35 @@ export class ChatGPTApi implements LLMApi {
           latestUserInputImageCount = imageCount;
         }
       }
+    }
+
+    // 旧模型：所有 system message（全局系统提示、长期记忆、面具里的系统提示）
+    // 按顺序合并为 instructions，避免后面的覆盖前面的
+    if (!usesDeveloperSystemMessages && systemTexts.length > 0) {
+      instructions = systemTexts.join("\n\n");
+    }
+
+    // 记录本次请求携带的 developer 消息，下一轮续接时据此判断是否需要重新发送
+    const developerPromptHash =
+      usesDeveloperSystemMessages && systemTexts.length > 0
+        ? hash(JSON.stringify(systemTexts))
+        : undefined;
+    if (
+      shouldUseIncrementalInput &&
+      developerPromptHash &&
+      developerPromptHash !== options.previousOpenAIDeveloperPromptHash
+    ) {
+      // 续接链里还没有这些 system message（会话从其他模型开始，或内容有变化）：
+      // 追加在新一轮之前，而不是改动之前的对话前缀
+      inputMessages.unshift(
+        ...systemTexts.map(
+          (text): ResponsesInputItem => ({ role: "developer", content: text }),
+        ),
+      );
+      console.log(
+        "[Responses API] Appending developer messages to the response chain",
+        { count: systemTexts.length },
+      );
     }
 
     // 构建 Responses API 请求
@@ -1696,8 +1743,8 @@ export class ChatGPTApi implements LLMApi {
       // 定义不同模型支持的推理级别
       // gpt-5.4 / gpt-5.5 / gpt-5.6: 支持 none, minimal, low, medium, high, xhigh
       // gpt-5.4-pro / gpt-5.5-pro: 支持 medium, high, xhigh
-      // gpt-6-astra: 支持 low, medium, high, xhigh, max（不支持 none / minimal）
-      // gpt-6-sol / gpt-6-luna: 支持 none, low, medium, high, xhigh, max
+      // gpt-6-astra / gpt-6.2-astra / gpt-6.2-sol: 支持 low, medium, high, xhigh, max（不支持 none / minimal）
+      // gpt-6-sol / gpt-6-luna / gpt-6.1-terra: 支持 none, low, medium, high, xhigh, max
 
       if (userReasoningEffort === "auto") {
         // 自动模式：根据模型类型选择默认值
@@ -1728,15 +1775,15 @@ export class ChatGPTApi implements LLMApi {
           } else {
             finalReasoningEffort = userReasoningEffort;
           }
-        } else if (isGpt6Astra) {
-          // GPT-6 Astra 不支持 none / minimal；文档要求从 none/minimal 迁移到 low
+        } else if (rejectsNoneReasoningEffort) {
+          // 这些模型不支持 none / minimal；文档要求从 none/minimal 迁移到 low
           if (
             userReasoningEffort === "none" ||
             userReasoningEffort === "minimal"
           ) {
             finalReasoningEffort = "low";
             console.warn(
-              `[GPT-6 Astra] '${userReasoningEffort}' not supported, falling back to 'low'`,
+              `[GPT-6] '${userReasoningEffort}' not supported on ${options.config.model}, falling back to 'low'`,
             );
           } else {
             finalReasoningEffort = userReasoningEffort;
@@ -2245,7 +2292,7 @@ export class ChatGPTApi implements LLMApi {
                   responseId,
                 );
                 // 通过回调传递 response id
-                options.onOpenAIResponseId?.(responseId);
+                options.onOpenAIResponseId?.(responseId, developerPromptHash);
 
                 logResponsesReasoningSummaryDiagnostics(
                   {
@@ -2356,7 +2403,7 @@ export class ChatGPTApi implements LLMApi {
                   responseId,
                 );
                 // 提前传递 response id（创建时就有）
-                options.onOpenAIResponseId?.(responseId);
+                options.onOpenAIResponseId?.(responseId, developerPromptHash);
                 return { isThinking: false, content: "" };
               }
 
@@ -2434,7 +2481,7 @@ export class ChatGPTApi implements LLMApi {
         // 非流式请求也要回调 response id
         if (resJson.id) {
           console.log("[Responses API] Non-stream response id:", resJson.id);
-          options.onOpenAIResponseId?.(resJson.id);
+          options.onOpenAIResponseId?.(resJson.id, developerPromptHash);
         }
 
         // 提取 web_search 返回的 citations (url_citation annotations)

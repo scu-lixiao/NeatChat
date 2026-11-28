@@ -150,6 +150,10 @@ export type ChatMessage = RequestMessage & {
   // Architectural_Note (AR): 仅 OpenAI Responses API 使用，其他平台忽略此字段
   // }}
   openaiResponseId?: string;
+  // Hash of the system messages the response chain last received as developer
+  // messages (GPT-6.2 and later), so a chained request resends them only when
+  // they change.
+  openaiDeveloperPromptHash?: string;
   // xAI Responses API response ID 存储字段
   xaiResponseId?: string;
   // provider-reported token usage, including prompt cache hits
@@ -618,6 +622,7 @@ export const useChatStore = createPersistStore(
         // }}
         // 获取上一次的 OpenAI / xAI response id（用于 Responses API 多轮对话）
         let previousOpenAIResponseId: string | undefined;
+        let previousOpenAIDeveloperPromptHash: string | undefined;
         let previousXAIResponseId: string | undefined;
         const lastAssistantMessage = session.messages
           .slice()
@@ -628,6 +633,8 @@ export const useChatStore = createPersistStore(
           lastAssistantMessage?.openaiResponseId
         ) {
           previousOpenAIResponseId = lastAssistantMessage.openaiResponseId;
+          previousOpenAIDeveloperPromptHash =
+            lastAssistantMessage.openaiDeveloperPromptHash;
         }
         if (
           modelConfig.providerName === ServiceProvider.XAI &&
@@ -678,6 +685,7 @@ export const useChatStore = createPersistStore(
             config: { ...modelConfig, stream: true },
             // 传递 previous_response_id 用于 OpenAI Responses API 多轮对话
             previousOpenAIResponseId,
+            previousOpenAIDeveloperPromptHash,
             // 传递 previous_response_id 用于 xAI Responses API 多轮对话
             previousXAIResponseId,
             // 用于生成 OpenAI/xAI 的 prompt_cache_key
@@ -806,9 +814,13 @@ export const useChatStore = createPersistStore(
             // Reference: https://platform.openai.com/docs/api-reference/responses
             // Architectural_Note (AR): 将 response id 存储到 botMessage，用于下次请求
             // }}
-            onOpenAIResponseId(responseId: string) {
+            onOpenAIResponseId(
+              responseId: string,
+              developerPromptHash?: string,
+            ) {
               if (responseId) {
                 botMessage.openaiResponseId = responseId;
+                botMessage.openaiDeveloperPromptHash = developerPromptHash;
                 // 触发状态更新以保存 response id
                 commitBotMessage();
               }

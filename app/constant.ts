@@ -315,6 +315,9 @@ export const OPENAI_REASONING_MODELS = [
   "gpt-6-astra",
   "gpt-6-sol",
   "gpt-6-luna",
+  "gpt-6.1-terra",
+  "gpt-6.2-astra",
+  "gpt-6.2-sol",
 ] as const;
 
 export const OPENAI_IMAGE_MODELS = [
@@ -346,6 +349,9 @@ export const KnowledgeCutOffDate: Record<string, string> = {
   "gpt-6-astra": "2026-04",
   "gpt-6-sol": "2026-04",
   "gpt-6-luna": "2026-05",
+  "gpt-6.1-terra": "2026-06",
+  "gpt-6.2-astra": "2026-05",
+  "gpt-6.2-sol": "2026-06",
   "grok-4.7": "2026-05",
   "grok-4.6": "2026-01",
   "grok-4.5": "2026-01",
@@ -405,7 +411,7 @@ export const VISION_MODEL_REGEXES = [
   /claude-4/,
   /claude-4\.5/,
   /claude-fable-5/,
-  /claude-(?:opus|sonnet)-5/,
+  /claude-(?:opus|sonnet|haiku)-5/,
   /gemini-1\.5/,
   /gemini-exp/,
   /gemini-2\.0/,
@@ -477,10 +483,13 @@ const anthropicModels = [
   "claude-sonnet-4-5-20250929",
   "claude-sonnet-4-6",
   "claude-haiku-4-5-20251001",
+  "claude-fable-5-2",
   "claude-fable-5-1",
   "claude-fable-5",
   "claude-opus-5-5",
+  "claude-sonnet-5-5",
   "claude-sonnet-5",
+  "claude-haiku-5-5",
   "claude-haiku-4-5",
 ];
 

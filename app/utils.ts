@@ -351,7 +351,10 @@ export function isGPT5ImageGenModel(model: string): boolean {
     lowerModel === "gpt-5.5" ||
     lowerModel === "gpt-6-astra" ||
     lowerModel === "gpt-6-sol" ||
-    lowerModel === "gpt-6-luna"
+    lowerModel === "gpt-6-luna" ||
+    lowerModel === "gpt-6.1-terra" ||
+    lowerModel === "gpt-6.2-astra" ||
+    lowerModel === "gpt-6.2-sol"
   );
 }
 

@@ -141,9 +141,16 @@ export interface ChatOptions {
   //   - Response ID 用于 previous_response_id 参数实现高效多轮对话
   //   - 可选使用，不传则回退到传统的完整 input 方式
   // }}
-  onOpenAIResponseId?: (responseId: string) => void;
+  // developerPromptHash: 这次请求以 developer 消息发送的 system message 的哈希
+  // （GPT-6.2 起），没有则为 undefined
+  onOpenAIResponseId?: (
+    responseId: string,
+    developerPromptHash?: string,
+  ) => void;
   // 用于多轮对话的上一次 response id（仅 OpenAI Responses API 使用）
   previousOpenAIResponseId?: string;
+  // 上一次 response 所在续接链中最近一次 developer 消息的哈希
+  previousOpenAIDeveloperPromptHash?: string;
   // xAI Responses API 返回的 response id 回调
   onXAIResponseId?: (responseId: string) => void;
   // 用于多轮对话的上一次 response id（仅 xAI Responses API 使用）
