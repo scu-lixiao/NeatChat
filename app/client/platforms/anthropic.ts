@@ -178,10 +178,17 @@ type AnthropicDisabledThinking = {
   type: "disabled";
 };
 
+// Claude Sonnet 5.5 only: turns off up-front thinking. It takes no other
+// field, and the API rejects it at xhigh/max effort.
+type AnthropicBetweenToolsThinking = {
+  type: "between_tools";
+};
+
 type AnthropicThinkingConfig =
   | AnthropicAdaptiveThinking
   | AnthropicEnabledThinking
-  | AnthropicDisabledThinking;
+  | AnthropicDisabledThinking
+  | AnthropicBetweenToolsThinking;
 
 type AnthropicOutputEffort = "low" | "medium" | "high" | "xhigh" | "max";
 
@@ -240,29 +247,40 @@ const ClaudeMapper = {
 const keys = ["claude-2, claude-instant-1"];
 const ANTHROPIC_MIN_THINKING_BUDGET = 1024;
 const ANTHROPIC_ALWAYS_ON_THINKING_MODELS = new Set([
+  "claude-fable-5-2",
   "claude-fable-5-1",
   "claude-fable-5",
   "claude-opus-5-5",
 ]);
 const ANTHROPIC_ADAPTIVE_THINKING_MODELS = new Set([
+  "claude-fable-5-2",
   "claude-fable-5-1",
   "claude-fable-5",
   "claude-opus-5-5",
+  "claude-sonnet-5-5",
   "claude-sonnet-5",
+  "claude-haiku-5-5",
   "claude-opus-4-8",
   "claude-opus-4-7",
   "claude-opus-4-6",
   "claude-sonnet-4-6",
 ]);
 const ANTHROPIC_XHIGH_EFFORT_MODELS = new Set([
+  "claude-fable-5-2",
+  "claude-opus-5-5",
+  "claude-sonnet-5-5",
+  "claude-sonnet-5",
+  "claude-haiku-5-5",
   "claude-fable-5-1",
   "claude-fable-5",
   "claude-opus-4-8",
   "claude-opus-4-7",
 ]);
 const ANTHROPIC_DEFAULT_SAMPLING_MODELS = new Set([
+  "claude-fable-5-2",
   "claude-fable-5-1",
   "claude-fable-5",
+  "claude-mythos-5-2",
   "claude-mythos-5-1",
   "claude-mythos-5",
   "claude-mythos-preview",
@@ -270,13 +288,30 @@ const ANTHROPIC_DEFAULT_SAMPLING_MODELS = new Set([
   "claude-opus-5-5",
   "claude-opus-4-8",
   "claude-opus-4-7",
+  "claude-sonnet-5-5",
   "claude-sonnet-5",
+  "claude-haiku-5-5",
 ]);
+// Models whose API default effort is "medium" rather than "high".
+const ANTHROPIC_MEDIUM_DEFAULT_EFFORT_MODELS = new Set([
+  "claude-opus-5-5",
+  "claude-haiku-5-5",
+]);
+// Thinking is on when the field is omitted, so "none" has to be sent
+// explicitly. Sonnet 5.5 rejects "disabled" and uses "between_tools" instead.
+const ANTHROPIC_EXPLICIT_DISABLED_THINKING_MODELS = new Set([
+  "claude-sonnet-5",
+  "claude-haiku-5-5",
+]);
+const ANTHROPIC_BETWEEN_TOOLS_THINKING_MODELS = new Set(["claude-sonnet-5-5"]);
 const ANTHROPIC_MAX_OUTPUT_TOKENS = new Map([
+  ["claude-fable-5-2", 128000],
   ["claude-fable-5-1", 128000],
   ["claude-fable-5", 128000],
   ["claude-opus-5-5", 128000],
+  ["claude-sonnet-5-5", 128000],
   ["claude-sonnet-5", 128000],
+  ["claude-haiku-5-5", 128000],
   ["claude-haiku-4-5", 64000],
   ["claude-haiku-4-5-20251001", 64000],
 ]);
@@ -319,7 +354,9 @@ function resolveAnthropicAdaptiveEffort(
   const normalizedModel = normalizeAnthropicModel(model);
 
   if (reasoningEffort === "auto") {
-    return normalizedModel === "claude-opus-5-5" ? "medium" : "high";
+    return ANTHROPIC_MEDIUM_DEFAULT_EFFORT_MODELS.has(normalizedModel)
+      ? "medium"
+      : "high";
   }
 
   if (reasoningEffort === "minimal") {
@@ -331,7 +368,7 @@ function resolveAnthropicAdaptiveEffort(
     !ANTHROPIC_XHIGH_EFFORT_MODELS.has(normalizedModel)
   ) {
     console.warn(
-      `[Anthropic] Effort 'xhigh' is only supported on Claude Opus 4.7/4.8, falling back to 'high' for ${model}`,
+      `[Anthropic] Effort 'xhigh' is not supported on ${model}, falling back to 'high'`,
     );
     return "high";
   }
@@ -380,6 +417,18 @@ export function buildAnthropicThinkingConfig(
     reasoningEffort === "none" && hasAnthropicAlwaysOnThinking(model)
       ? "auto"
       : reasoningEffort;
+
+  if (effectiveReasoningEffort === "none") {
+    const normalizedModel = normalizeAnthropicModel(model);
+
+    if (ANTHROPIC_BETWEEN_TOOLS_THINKING_MODELS.has(normalizedModel)) {
+      return { thinking: { type: "between_tools" } };
+    }
+
+    if (ANTHROPIC_EXPLICIT_DISABLED_THINKING_MODELS.has(normalizedModel)) {
+      return { thinking: { type: "disabled" } };
+    }
+  }
 
   if (
     effectiveReasoningEffort === "none" ||

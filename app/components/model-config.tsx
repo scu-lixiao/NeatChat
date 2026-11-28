@@ -74,18 +74,29 @@ export function ModelConfigList(props: {
     isXaiGrok45Model ||
     isXaiGrok46Or47Model ||
     isXaiMultiAgentModel;
-  const isGpt6ReasoningModel = currentModel.startsWith("gpt-6-");
+  // gpt-6-*, gpt-6.1-*, gpt-6.2-*
+  const isGpt6ReasoningModel = /^gpt-6(?:\.\d+)?-/.test(currentModel);
   const isGpt5ReasoningModel =
     currentModel.startsWith("gpt-5.4") ||
     currentModel.startsWith("gpt-5.5") ||
     currentModel.startsWith("gpt-5.6") ||
     isGpt6ReasoningModel;
-  const isGpt6Astra = currentModel === "gpt-6-astra";
+  // Keep in sync with rejectsNoneReasoningEffort in app/client/platforms/openai.ts
+  const rejectsNoneReasoningEffort =
+    currentModel === "gpt-6-astra" ||
+    currentModel === "gpt-6.2-astra" ||
+    currentModel === "gpt-6.2-sol";
   const isAnthropicFableModel = /^claude-fable-5(?:-|$)/.test(currentModel);
   const isAnthropicOpus55Model = currentModel === "claude-opus-5-5";
   const isAnthropicSonnet5Model = currentModel === "claude-sonnet-5";
+  const isAnthropicSonnet55Model = currentModel === "claude-sonnet-5-5";
+  const isAnthropicHaiku55Model = currentModel === "claude-haiku-5-5";
   const isAnthropicAdaptiveThinkingModel =
-    isAnthropicFableModel || isAnthropicOpus55Model || isAnthropicSonnet5Model;
+    isAnthropicFableModel ||
+    isAnthropicOpus55Model ||
+    isAnthropicSonnet55Model ||
+    isAnthropicSonnet5Model ||
+    isAnthropicHaiku55Model;
   const isAnthropicAlwaysOnThinkingModel =
     isAnthropicFableModel || isAnthropicOpus55Model;
   const maxTokensLimit = isAnthropicAdaptiveThinkingModel
@@ -580,7 +591,7 @@ export function ModelConfigList(props: {
               isGeminiConfigurableThinkingModel
             ? false
             : isGpt5ReasoningModel
-            ? !isGPT5Pro && !isGpt6Astra
+            ? !isGPT5Pro && !rejectsNoneReasoningEffort
             : !isAnthropicAlwaysOnThinkingModel;
           const supportsMinimal = geminiThinkingLevels.includes("minimal");
           const supportsLow = isDeepSeekConfigurableReasoningModel
@@ -600,12 +611,24 @@ export function ModelConfigList(props: {
             : isXaiGrok46Or47Model ||
               isGpt5ReasoningModel ||
               isAnthropicFableModel ||
+              isAnthropicOpus55Model ||
+              isAnthropicSonnet55Model ||
+              isAnthropicSonnet5Model ||
+              isAnthropicHaiku55Model ||
               model === "claude-opus-4-7" ||
               model === "claude-opus-4-8";
           const supportsMax =
             isDeepSeekConfigurableReasoningModel ||
             isGpt6ReasoningModel ||
-            isAnthropicFableModel;
+            isAnthropicFableModel ||
+            isAnthropicOpus55Model ||
+            isAnthropicSonnet55Model ||
+            isAnthropicSonnet5Model ||
+            isAnthropicHaiku55Model ||
+            model === "claude-opus-4-8" ||
+            model === "claude-opus-4-7" ||
+            model === "claude-opus-4-6" ||
+            model === "claude-sonnet-4-6";
           const reasoningEffortValue = isDeepSeekConfigurableReasoningModel
             ? normalizedDeepSeekReasoningEffort
             : isXaiConfigurableReasoningModel
