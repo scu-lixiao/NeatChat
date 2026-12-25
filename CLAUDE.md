@@ -57,6 +57,6 @@ Recent commits (`git log --stat`) show the pattern, and a change usually touches
 - Client-side routing uses react-router's `HashRouter` (`app/components/home.tsx`) inside a single Next page. Paths are defined in the `Path` enum in `app/constant.ts`.
 - i18n: `app/locales/cn.ts` defines `LocaleType`, and the other locales are `PartialLocaleType`. Add new strings to `cn.ts` and `en.ts` at minimum.
 - Many files contain `// {{CHENGQI: Action/Timestamp/Reason/...}}` comment blocks from earlier AI-assisted work. Recent commits don't add new ones.
-- `app/components/holo/` (the "Holographic Design System") and the `app/test-*.html` pages are experiments that the app does not import. `.github/copilot-instructions.md` presents them as mandatory; they aren't. Match the styling of the existing `*.module.scss` for whatever component you're editing.
+- `app/components/holo/` (the "Holographic Design System") and the `app/test-*.html` pages are experiments that the app does not import. Match the styling of the existing `*.module.scss` for whatever component you're editing.
 - `docs/*.md` in upper-case (e.g. `PLATFORM_STREAM_FIX_GUIDE.md`, `OPENAI_MODEL_CLASSIFICATION_SYSTEM.md`) are fork-specific design notes on streaming and iPad fixes. `.gitignore` excludes `docs/`, so apart from the tracked `APPLE_TYPOGRAPHY_COMPLIANCE.md` they exist only in a local checkout and are missing from a fresh clone. The lower-case docs are upstream NextChat deployment guides.
 - The share message text in `ClientApi.share()` is upstream-mandated. Don't change it.
